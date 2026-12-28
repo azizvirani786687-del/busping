@@ -19,24 +19,26 @@ when it will arrive.
   with the routes filled in.
 - **It is small.** Plain JavaScript with no dependencies. The core also runs in a browser.
 
-This is an early version. It has been tested on simulated buses only, not yet on a real live feed.
+**Tested on real buses:** in two live feeds near Seattle, busping named the exact route of 70% of buses
+after 15 minutes, and 98.6% of those were right. Arrival times were typically 65 to 81 seconds off. See
+[the full results, including the mistakes](docs/results.md).
 
 ## Try it
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```sh
-git clone https://github.com/azizvirani786687-del/busping
-cd busping
-npm run demo
+npx github:azizvirani786687-del/busping demo
 ```
 
 Open http://localhost:8080/demo/ to see a made-up city with simulated buses.
 
 ## Use your own city
 
+The [five-minute guide](docs/try-your-city.md) goes through this step by step. In short:
+
 ```sh
-node bin/busping.js serve --gtfs city.zip --positions https://example.org/vehicle_positions.pb
+npx github:azizvirani786687-del/busping serve --gtfs city.zip --positions https://example.org/vehicle_positions.pb
 ```
 
 `--gtfs` is a zip, a folder or a URL. The [Mobility Database](https://mobilitydatabase.org) lists
@@ -59,9 +61,13 @@ or republish it. Ask the operator if its terms are unclear. busping comes with n
 
 ## Use it as a library
 
+```sh
+npm install github:azizvirani786687-del/busping
+```
+
 ```js
-import { Tracker } from './busping/src/index.js';
-import { loadNetwork } from './busping/src/node.js';
+import { Tracker } from 'busping';
+import { loadNetwork } from 'busping/node';
 
 const tracker = new Tracker(await loadNetwork('city.zip'));
 
@@ -81,34 +87,35 @@ A bus has one of four statuses:
 | `matched` | One route and direction is at least 85% likely |
 | `ambiguous` | It could be one of several; see `candidates` |
 | `off_route` | It is not following any route in the timetable |
-| `waiting` | It has not moved far enough to tell |
+| `waiting` | It has not moved far enough to tell, or has just finished a trip |
 
 The limits can be changed: `new Tracker(network, { minConfidence: 0.95 })`. The full list is in
 [tracker.js](src/tracker.js) and [matcher.js](src/matcher.js).
 
 ## How well does it work?
 
-These figures come from 300 **simulated** buses with noisy GPS, lost pings and uneven traffic. A real
-feed will be harder. For Hyderabad, the simulated buses drive the real published route map.
+[Real buses near Seattle](docs/results.md) are the best evidence. Cities differ, though, and the hardest
+part is routes that share roads. These figures come from 300 **simulated** buses with noisy GPS, lost
+pings and uneven traffic. For Hyderabad, they drive the real published route map.
 
 | | Made-up city | Hyderabad, ping every 20 s | Hyderabad, ping every 60 s |
 | --- | --- | --- | --- |
 | Routes on the map | 7 | 1,031 | 1,031 |
-| Exact route given after 15 minutes | 94% of buses | 11% | 9% |
-| Exact route correct, when given | 99.7% | 99% | 96% |
-| Stop calls in the next 15 minutes that were predicted | 85% | 43% | 29% |
+| Exact route given after 15 minutes | 91% of buses | 9% | 8% |
+| Exact route correct, when given | 99.7% | 100% (of 65) | 96% (of 46) |
+| Stop calls in the next 15 minutes that were predicted | 84% | 42% | 28% |
 | Predicted stops that were on the bus's route | 99.8% | 97% | 95% |
 | Typical (median) arrival error | 61 s | 91 s | 89 s |
-| Same, assuming a fixed 15 km/h | 97 s | 250 s | 276 s |
+| Same, assuming a fixed 15 km/h | 96 s | 253 s | 271 s |
 
-The low 11% is what Hyderabad looks like from GPS alone: over a thousand routes, many of them
+The low 9% is what Hyderabad looks like from GPS alone: over a thousand routes, many of them
 sharing most of their roads. That is why busping can still give arrival times without knowing the
 exact route.
 
-Run it yourself with `npm run evaluate`, or on any city whose GTFS has route shapes:
+To try the simulation on any city whose GTFS has route shapes:
 
 ```sh
-node bin/busping.js evaluate --gtfs city.zip --buses 300 --interval 60
+npx github:azizvirani786687-del/busping evaluate --gtfs city.zip --buses 300 --interval 60
 ```
 
 ## How it works
@@ -117,12 +124,14 @@ node bin/busping.js evaluate --gtfs city.zip --buses 300 --interval 60
 2. Each GPS ping is compared with every line that passes nearby.
 3. For each line, a hidden Markov model asks how well it explains the whole recent track: were the
    pings close to it, and did the bus move along it in the right direction and by the right distance?
+   A bus may finish one trip and start another at any point.
 4. The scores become probabilities, with "none of these routes" as one of the options.
 5. Arrival times start from the timetable's running times and are adjusted to how fast this bus has
    actually been going.
 
 ## Known limits
 
+- For the first few minutes of a new trip, the route is often unknown and more often wrong.
 - Two routes on the same road cannot be told apart by GPS until they split.
 - busping finds the route, not the exact timetabled trip.
 - Where the GTFS has no shapes, stops are joined with straight lines, which is less accurate.

@@ -1,6 +1,6 @@
 {
   "name": "busping",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn plain bus GPS pings into routes and arrival times, using only a GTFS timetable.",
   "type": "module",
   "license": "MIT",
@@ -12,6 +12,8 @@
   },
   "bin": { "busping": "bin/busping.js" },
   "files": ["src", "bin", "demo"],
+  "repository": "github:azizvirani786687-del/busping",
+  "homepage": "https://azizvirani786687-del.github.io/busping/demo/",
   "scripts": {
     "test": "node --test",
     "demo": "node bin/busping.js demo",

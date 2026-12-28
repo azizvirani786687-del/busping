@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Network, Tracker, decodeVehiclePositions, encodeVehiclePositions } from '../src/index.js';
+import { Network, Tracker, decodeVehiclePositions, encodeVehiclePositions, scoreRecording } from '../src/index.js';
 import { loadNetwork } from '../src/node.js';
 import { evaluate, sampleCity } from '../src/simulate.js';
 
@@ -14,6 +14,10 @@ const HELP = `busping: plain bus GPS in, routes and arrival times out
   busping demo                                       a made-up city in your browser
   busping serve --gtfs <zip|folder|url> --positions <url|file>
                                                      your own timetable and GPS feed
+  busping record --positions <url> --out <folder>     save a live feed for a while (--minutes, default 60)
+  busping score --gtfs <zip|folder|url> --recording <folder>
+                                                     hide the routes in a recording, then see how many
+                                                     busping gets right
   busping evaluate [--gtfs <zip|folder|url>]         score the matching on simulated buses
 
 Options
@@ -39,6 +43,9 @@ const { values: opt, positionals } = parseArgs({
     buses: { type: 'string', default: '200' },
     interval: { type: 'string', default: '20' },
     seed: { type: 'string', default: '1' },
+    out: { type: 'string' },
+    minutes: { type: 'string', default: '60' },
+    recording: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   },
 });
@@ -51,6 +58,8 @@ try {
   else if (command === 'demo') listen(async () => null);
   else if (command === 'serve') await serve();
   else if (command === 'evaluate') await runEvaluation();
+  else if (command === 'record') await record();
+  else if (command === 'score') await score();
   else throw new Error(`Unknown command "${command}". Try: busping --help`);
 } catch (e) {
   console.error(e.message);
@@ -69,7 +78,7 @@ async function serve() {
 
   const poll = async () => {
     try {
-      const pings = await readPositions(opt.positions);
+      const pings = parsePositions(await readBytes(opt.positions));
       const t = now();
       for (const p of pings) tracker.add(p, t);
       feedError = null;
@@ -102,13 +111,16 @@ async function serve() {
   });
 }
 
-async function readPositions(source) {
-  let bytes;
+async function readBytes(source) {
   if (/^https?:/.test(source)) {
     const res = await fetch(source, { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    bytes = new Uint8Array(await res.arrayBuffer());
-  } else bytes = new Uint8Array(await readFile(source));
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  return new Uint8Array(await readFile(source));
+}
+
+function parsePositions(bytes) {
   const first = String.fromCharCode(bytes.find((b) => b > 32) ?? 0);
   if (first !== '[') return decodeVehiclePositions(bytes).pings;
   return JSON.parse(new TextDecoder().decode(bytes));
@@ -138,9 +150,60 @@ function listen(api) {
   server.listen(Number(opt.port), opt.host, () => console.log(`Open http://${opt.host}:${opt.port}/demo/`));
 }
 
+async function record() {
+  if (!opt.positions || !opt.out) throw new Error('record needs --positions and --out. Try: busping --help');
+  const every = Number(opt.every);
+  if (!(every >= 5)) throw new Error('--every must be at least 5 seconds');
+  await mkdir(opt.out, { recursive: true });
+  const end = now() + Number(opt.minutes) * 60;
+  console.log(`Recording for ${opt.minutes} minutes. Press Ctrl+C to stop early; what is saved so far still counts.`);
+  let saved = 0;
+  while (now() < end) {
+    try {
+      const bytes = await readBytes(opt.positions);
+      const buses = parsePositions(bytes).length;
+      await writeFile(join(opt.out, `${Math.floor(now())}.bin`), bytes);
+      if (saved++ === 0) console.log(`The feed works: ${buses} buses`);
+    } catch (e) {
+      console.error(`Skipped one: ${e.message}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, every * 1000));
+  }
+  console.log(`Saved ${saved} snapshots in ${opt.out}`);
+}
+
+async function score() {
+  if (!opt.gtfs || !opt.recording) throw new Error('score needs --gtfs and --recording. Try: busping --help');
+  const files = (await readdir(opt.recording)).filter((f) => /^\d+\.(bin|pb|json)$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b));
+  if (!files.length) throw new Error(`No recording found in ${opt.recording}`);
+  const network = await loadNetwork(opt.gtfs);
+  const snapshots = [];
+  for (const f of files) {
+    try {
+      snapshots.push({ now: parseInt(f), pings: parsePositions(await readBytes(join(opt.recording, f))) });
+    } catch (e) {
+      console.error(`Skipped ${f}: ${e.message}`);
+    }
+  }
+  const result = scoreRecording(network, snapshots);
+  if (!result.runs) throw new Error('The feed does not say which route its buses are on, so there is nothing to score against.');
+  if (result.unknownTrips) {
+    console.log(`${result.unknownTrips} trips in the feed are not in this timetable. Is it the current one? They are scored on route only.\n`);
+  }
+  printResult(result);
+  if (result.misses.length) {
+    console.log('Most common mistakes');
+    for (const [what, times] of result.misses.slice(0, 10)) console.log(`  ${times} x ${what}`);
+  }
+}
+
 async function runEvaluation() {
   const network = opt.gtfs ? await loadNetwork(opt.gtfs) : new Network(sampleCity());
   const result = evaluate(network, { buses: Number(opt.buses), seed: Number(opt.seed), interval: Number(opt.interval) });
+  printResult(result);
+}
+
+function printResult(result) {
   console.log('Route matching, by minutes of GPS seen');
   console.table(result.matching);
   console.log('Arrivals in the next 15 minutes');

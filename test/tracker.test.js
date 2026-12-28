@@ -95,6 +95,25 @@ test('follows a bus that turns round at the terminus', () => {
   assert.equal(bus.route + bus.direction, 'A1');
 });
 
+test('after a long trip, never shows the old direction once the bus is heading back', () => {
+  const net = twoRoutes();
+  const tracker = new Tracker(net);
+  const t = drive(net, tracker, find(net, 'A', '0'), 0, 10000);
+  assert.equal(tracker.buses(t)[0].status, 'waiting', 'the trip is over');
+  const back = find(net, 'A', '1');
+  let decided = null;
+  for (let along = 200; along <= 3000; along += 200) {
+    const now = t + 200 + along * 0.15;
+    const [lat, lon] = net.proj.toLatLon(...pointAt(back.line, along));
+    tracker.add({ id: 'bus', lat, lon, time: now });
+    const [bus] = tracker.buses(now);
+    if (bus.status !== 'matched') continue;
+    assert.equal(bus.direction, '1', `${along} m into the return trip`);
+    decided ??= along;
+  }
+  assert.ok(decided <= 2000, `took ${decided} m to see the new direction`);
+});
+
 test('a vehicle away from every line is off route', () => {
   const net = twoRoutes();
   const tracker = new Tracker(net);

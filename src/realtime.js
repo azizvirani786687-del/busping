@@ -23,7 +23,9 @@ export function decodeVehiclePositions(bytes) {
       lat: num(pos, 1),
       lon: num(pos, 2),
       time: num(v, 5),
+      tripId: (trip && text(trip, 1)) || undefined,
       routeId: (trip && text(trip, 5)) || undefined,
+      direction: trip && num(trip, 6) !== undefined ? String(num(trip, 6)) : undefined,
     });
   }
   return { time: feedTime, pings: pings.filter((p) => p.time > 0) };

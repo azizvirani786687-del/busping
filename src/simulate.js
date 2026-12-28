@@ -1,6 +1,7 @@
 import { pointAt } from './network.js';
 import { plannedSeconds } from './eta.js';
 import { Tracker } from './tracker.js';
+import { Scoreboard } from './score.js';
 
 /** Small seeded random generator, so every run can be repeated. */
 export function random(seed) {
@@ -125,65 +126,27 @@ export function pickPattern(network, rand) {
 }
 
 /** Simulates buses on a network and scores the tracker against what really happened. */
-export function evaluate(network, { buses = 200, minutes = 20, seed = 1, noise = 12, interval = 20, options = {} } = {}) {
+export function evaluate(network, { buses = 200, minutes = [3, 5, 10, 15], seed = 1, noise = 12, interval = 20, options = {} } = {}) {
   const rand = random(seed);
   const start = 1_700_000_000;
-  const byAfter = [3, 5, 10, 15].filter((m) => m <= minutes).map((after) => ({ after, buses: 0, matched: 0, right: 0, ambiguous: 0 }));
-  const etaErrors = [];
-  const flatErrors = [];
-  const stops = { real: 0, found: 0, listed: 0, onRoute: 0 };
-  let inRange = 0;
+  const board = new Scoreboard(minutes);
   for (let i = 0; i < buses; i++) {
-    const { truth, pings } = simulateBus(network, rand, { id: `bus-${i}`, start, duration: minutes * 60 + 1800, noise, interval });
+    const { truth, pings } = simulateBus(network, rand, { id: `bus-${i}`, start, duration: 3000, noise, interval });
     const tracker = new Tracker(network, options);
     let k = 0;
-    for (const row of byAfter) {
-      const now = start + row.after * 60;
+    for (const after of minutes) {
+      const now = start + after * 60;
       while (k < pings.length && pings[k].time <= now) tracker.add(pings[k++]);
       if (!pings[k]) continue; // reached the end of its route
       const [bus] = tracker.buses(now);
       if (!bus) continue;
-      row.buses++;
-      const same = (c) => c.routeId === truth.pattern.route.id && c.direction === truth.pattern.direction;
-      if (bus.status === 'ambiguous') row.ambiguous++;
-      if (bus.status === 'matched') {
-        row.matched++;
-        if (same(bus)) row.right++;
-      }
-      // Calls the bus really made in the next 15 minutes, against the ones the tracker listed.
       const calls = new Map();
       for (const [n, t] of truth.arrivals) {
-        const { id: stop } = truth.pattern.stops[n];
-        if (t > now && t <= now + 900 && !calls.has(stop)) calls.set(stop, t);
+        const { id } = truth.pattern.stops[n];
+        if (t > now && !calls.has(id)) calls.set(id, t);
       }
-      stops.real += calls.size;
-      const all = new Set(truth.pattern.stops.map((s) => s.id));
-      for (const a of tracker.arrivalsForBus(bus.id, now)) {
-        if (a.time <= now + 900) {
-          stops.listed++;
-          if (all.has(a.stopId)) stops.onRoute++;
-        }
-        const actual = calls.get(a.stopId);
-        if (!actual) continue;
-        stops.found++;
-        etaErrors.push(Math.abs(a.time - actual));
-        flatErrors.push(Math.abs(bus.time + a.distance / 4.2 - actual));
-        if (actual >= a.earliest && actual <= a.latest) inRange++;
-      }
+      board.add(after, bus, tracker.arrivalsForBus(bus.id, now), { ...truth.pattern, calls }, now);
     }
   }
-  const median = (v) => (v.length ? Math.round(v.sort((a, b) => a - b)[v.length >> 1]) : null);
-  return {
-    matching: byAfter,
-    arrivals: {
-      upcomingCalls: stops.real,
-      predicted: ratio(stops.found, stops.real),
-      onTheRightRoute: ratio(stops.onRoute, stops.listed),
-      medianErrorSeconds: median(etaErrors),
-      fixedSpeedMedianErrorSeconds: median(flatErrors),
-      insideRange: ratio(inRange, etaErrors.length),
-    },
-  };
+  return board.result();
 }
-
-const ratio = (a, b) => (b ? Math.round((a / b) * 1000) / 1000 : null);

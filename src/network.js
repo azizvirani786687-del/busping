@@ -60,6 +60,7 @@ export class Network {
       calls.get(r.trip_id).push([+r.stop_sequence, r.stop_id, parseTime(r.arrival_time) ?? parseTime(r.departure_time)]);
     }
 
+    this.patternOfTrip = new Map();
     const byKey = new Map();
     for (const t of trips) {
       const c = calls.get(t.trip_id);
@@ -70,13 +71,14 @@ export class Network {
       const seen = byKey.get(k);
       if (seen) {
         seen.trips++;
+        this.patternOfTrip.set(t.trip_id, seen);
         continue;
       }
       const stops = c.map((x) => this.stops.get(x[1]));
       const shape = lines.get(t.shape_id);
       const line = shape?.length > 0 ? shape : makeLine(stops.map((s) => [s.x, s.y]));
       if (!line.length) continue;
-      byKey.set(k, {
+      const pattern = {
         index: byKey.size,
         route: this.routes.get(t.route_id),
         direction,
@@ -85,7 +87,9 @@ export class Network {
         line,
         stops: placeStops(line, stops, c.map((x) => x[2])),
         trips: 1,
-      });
+      };
+      byKey.set(k, pattern);
+      this.patternOfTrip.set(t.trip_id, pattern);
     }
     return [...byKey.values()];
   }

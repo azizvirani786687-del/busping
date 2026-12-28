@@ -134,12 +134,10 @@ export class Tracker {
     if (v.arrivals) return v.arrivals;
     v.arrivals = new Map();
     if (!m.candidates) return v.arrivals;
-    const fixes = v.fixes.slice(-m.used);
     const byStop = new Map();
     for (const c of m.candidates) {
-      const track = fixes.map((f, i) => ({ time: f.time, along: c.path[i] })).filter((p) => p.along !== null);
       const here = new Set();
-      for (const a of predictArrivals(c.pattern, track)) {
+      for (const a of predictArrivals(c.pattern, c.track)) {
         if (here.has(a.stopId)) continue; // a loop calls twice; the first call is the useful one
         here.add(a.stopId);
         const seen = byStop.get(a.stopId);

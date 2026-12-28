@@ -4,10 +4,10 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync } from 'node:zlib';
-import { Network, decodeVehiclePositions, encodeVehiclePositions, parseCsv } from '../src/index.js';
+import { Network, decodeVehiclePositions, encodeVehiclePositions, parseCsv, scoreRecording } from '../src/index.js';
 import { parseTime } from '../src/network.js';
 import { loadNetwork } from '../src/node.js';
-import { evaluate, sampleCity } from '../src/simulate.js';
+import { evaluate, random, sampleCity, simulateBus } from '../src/simulate.js';
 
 test('CSV: quotes, commas, CRLF, BOM, blank lines and missing cells', () => {
   assert.deepEqual(parseCsv('\ufeffid,name,note\r\n1,"Main, ""Old"" Gate",x\r\n\r\n2,Fort,\r\n3,Mill'), [
@@ -108,4 +108,29 @@ test('accuracy does not slip on the simulated city', () => {
   assert.ok(right / matched > 0.97, `${right} right of ${matched}`);
   assert.ok(matching.at(-1).matched / matching.at(-1).buses > 0.85);
   assert.ok(arrivals.medianErrorSeconds < arrivals.fixedSpeedMedianErrorSeconds);
+});
+
+test('scores a recording without showing the tracker the stated routes', () => {
+  const net = new Network(sampleCity());
+  const rand = random(3);
+  const truth = [];
+  for (let i = 0; i < 40; i++) {
+    const { pings, truth: t } = simulateBus(net, rand, { id: `b${i}`, start: 1_700_000_000, duration: 3000 });
+    const tripId = [...net.patternOfTrip].find(([, p]) => p === t.pattern)[0];
+    truth.push(...pings.map((p) => ({ ...p, tripId, routeId: t.pattern.route.id })));
+  }
+  const at = (route) => {
+    const snapshots = [];
+    for (let now = 1_700_000_020; now < 1_700_003_000; now += 20) {
+      const latest = new Map();
+      for (const p of truth) if (p.time <= now && p.time > now - 200) latest.set(p.id, route ? { ...p, routeId: route } : p);
+      snapshots.push({ now, pings: [...latest.values()] });
+    }
+    return scoreRecording(net, snapshots);
+  };
+  const result = at();
+  const row = result.matching.find((r) => r.after === 10);
+  assert.ok(row.buses > 30 && row.right / row.matched > 0.95 && row.matched / row.buses > 0.7);
+  assert.ok(result.arrivals.medianErrorSeconds < 120 && result.arrivals.onTheRightRoute > 0.95);
+  assert.deepEqual(at('R31'), result, 'a wrong stated route changes nothing');
 });
