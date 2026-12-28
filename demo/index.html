@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>busping live map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <canvas id="map" aria-label="Map of buses and stops"></canvas>
+  <p id="notice" role="status" hidden></p>
+</main>
+<aside>
+  <h1>busping</h1>
+  <p id="about"></p>
+  <label for="stop">Stop</label>
+  <input id="stop" list="stops" autocomplete="off" placeholder="Type a stop name, or tap one on the map">
+  <datalist id="stops"></datalist>
+  <h2 id="heading">Next buses</h2>
+  <ol id="arrivals"></ol>
+  <h2>On the map</h2>
+  <ul id="legend">
+    <li><i class="known"></i><span>Route known</span><b data-count="matched"></b></li>
+    <li><i class="unsure"></i><span>Could be one of several routes</span><b data-count="ambiguous"></b></li>
+    <li><i class="unknown"></i><span>Not enough movement yet, or off every route</span><b data-count="other"></b></li>
+  </ul>
+  <p class="small">A faded bus has not reported for over 90 seconds.</p>
+</aside>
+<script type="module" src="app.js"></script>
+</body>
+</html>

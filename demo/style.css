@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#eef1ea, #141a17);
+  --panel: light-dark(#ffffff, #1c2420);
+  --ink: light-dark(#17211b, #e8eee9);
+  --soft: light-dark(#5b685f, #9daba2);
+  --rule: light-dark(#dbe1da, #303b35);
+  --known: light-dark(#0b6b45, #4cc38a);
+  --unsure: light-dark(#a85a00, #f0a94b);
+  --unknown: light-dark(#78837c, #7f8c85);
+}
+* { box-sizing: border-box; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 1fr 350px; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+main { position: relative; min-width: 0; min-height: 0; }
+canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#notice { position: absolute; inset: 12px 12px auto; margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--unsure); color: var(--panel); font-weight: 600; }
+aside { background: var(--panel); border-left: 1px solid var(--rule); padding: 20px; overflow-y: auto; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 15px; margin: 24px 0 8px; }
+#about { margin: 4px 0 20px; color: var(--soft); font-size: 14px; }
+label { font-size: 14px; font-weight: 600; }
+input { width: 100%; margin-top: 4px; padding: 10px 12px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--rule); border-radius: 8px; }
+input:focus-visible { outline: 2px solid var(--known); outline-offset: 1px; }
+ol, ul { list-style: none; margin: 0; padding: 0; }
+#arrivals li { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+#arrivals .route { font-weight: 700; }
+#arrivals .due { font-weight: 700; font-variant-numeric: tabular-nums; }
+#arrivals .detail { grid-column: 1 / -1; color: var(--soft); font-size: 14px; }
+#arrivals .empty { display: block; color: var(--soft); }
+#legend li { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
+#legend span { flex: 1; }
+#legend b { font-variant-numeric: tabular-nums; }
+#legend i { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.known { background: var(--known); }
+.unsure { background: var(--unsure); }
+.unknown { background: var(--unknown); }
+.small { font-size: 13px; color: var(--soft); }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 48dvh 1fr; }
+  aside { border-left: 0; border-top: 1px solid var(--rule); }
+}
