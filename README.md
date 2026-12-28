@@ -7,6 +7,8 @@ map does not help much at a bus stop. busping takes those dots and the city's pu
 ([GTFS](https://gtfs.org)), works out the route of each bus from the way it moves, and estimates
 when it will arrive.
 
+**[Open the live demo](https://azizvirani786687-del.github.io/busping/demo/)** (a made-up city with simulated buses)
+
 ![The demo map: buses labelled with their route, and arrival times at a chosen stop](demo/screenshot.png)
 
 - **It admits doubt.** Where several routes share a road, busping says "8 or 1 or 2" instead of
